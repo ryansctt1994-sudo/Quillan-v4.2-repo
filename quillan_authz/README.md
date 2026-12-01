@@ -68,7 +68,12 @@ Before an `Authorizer` is configured, a dispatcher should use `quillan_authz.den
 
 ## Known limitations
 
-- **Single process.** `MemoryNonceLedger` and `AuditLog` live in memory. Multiple processes or restarts need a shared, atomic nonce store and durable audit storage, or a replay becomes possible after a restart within the TTL.
+- **Use durable storage in production.** The defaults, `MemoryNonceLedger` and `AuditLog`, live in memory, so a restart within a grant's TTL would allow a replay. `quillan_authz.storage` provides SQLite-backed drop-ins, standard library only:
+  ```python
+  from quillan_authz.storage import SQLiteNonceLedger, SQLiteAuditLog
+  authz = Authorizer(key, policy, ledger=SQLiteNonceLedger('authz.db'), audit=SQLiteAuditLog('audit.db'))
+  ```
+  Consuming a grant is a single atomic primary-key insert, and each audit append runs in one `BEGIN IMMEDIATE` transaction. That makes grants single-use across restarts and processes, and keeps one valid chain under concurrent writers (both tested with real processes). It covers one host's filesystem. Several hosts would need a shared database with the same atomicity.
 - **HMAC means the host signs and verifies.** This proves that whoever holds the key issued the grant. It does not prove which person clicked approve. Approver identity is whatever the host UI authenticated. Third-party verifiable grants would need asymmetric signatures.
 - **The hash chain is tamper-evident, not tamper-proof.** Someone who can rewrite the whole log can rebuild the chain, so anchor the head hash externally.
 - **Effect labels are trusted.** A discoverer that labels a destructive tool `read` defeats the policy. Classification must stay conservative, and that is the MCP layer's responsibility.
@@ -80,4 +85,4 @@ Before an `Authorizer` is configured, a dispatcher should use `quillan_authz.den
 python -m unittest runtime_tests/test_authz.py -v
 ```
 
-23 tests. I mutation-tested every guard in `check`, the shape check on grants and the audit-log snapshotting: disabling any one of them makes at least one test fail. `check` never raises. An internal error returns a `check_error` denial and still writes an audit entry.
+23 tests, plus 6 in `test_authz_storage.py`. I mutation-tested every guard in `check`, the shape check on grants and the audit-log snapshotting: disabling any one of them makes at least one test fail. `check` never raises. An internal error returns a `check_error` denial and still writes an audit entry.
