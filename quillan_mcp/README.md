@@ -29,9 +29,8 @@ outside that check.
    permits a call. The gateway never retries calls. A grant consumed before a
    transport error is still single-use.
 
-The standalone branch stays fail-closed using a deny-all check. With
-`quillan_authz` installed, the host must explicitly supply an `Authorizer` to
-enable dispatch. Keep the gateway, sessions and authorizer in trusted host
+The gateway uses `quillan_authz` directly. The host must explicitly supply
+an `Authorizer` to enable dispatch. Without one, every call is denied. Keep the gateway, sessions and authorizer in trusted host
 code. The host should expose discovery only to callers who can see the catalog.
 
 ## Feed evidence back into DREAMS
@@ -49,8 +48,7 @@ review-required binding for this flow.
 ## Verification
 
 `python -m unittest discover -s mcp_tests` exercises discovery and default
-denials. The cross-branch tests also exercise exact grants, argument and
-schema changes, replay and redaction with PR #10 on the import path. The
+denials, exact grants, argument and schema changes, replay and redaction. The
 in-memory MCP test additionally needs the optional Python SDK (`mcp<2`).
 
 Install the supported SDK with `pip install -r requirements-mcp.txt`.
