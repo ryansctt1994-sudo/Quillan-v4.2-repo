@@ -37,7 +37,7 @@ except InferenceError as e:
 | Type | Purpose |
 | --- | --- |
 | `InferenceRequest` | `request_id`, `prompt`, `max_new_tokens`, `timeout_s`, `decoding` (`greedy` only in v1), `stop`, `schema` |
-| `InferenceResponse` | `text` (continuation only), `identity`, `prompt_tokens`, `completion_tokens`, `finish_reason` (`length`/`stop`), `latency_s` |
+| `InferenceResponse` | `text` (continuation only), `identity`, `prompt_tokens`, `completion_tokens`, `finish_reason` (`length`, `stop` when a requested stop sequence matched, `end` when the model ended on its own), `latency_s` |
 | `ModelIdentity` | `backend`, `model_id`, `architecture`, `artifact_kind` (`trained`/`synthetic`/`external`), `artifact_sha256`, `artifact_format`, `provenance` |
 | `BackendCapabilities` | context and generation limits, decoding modes, determinism, stop/streaming support, tokenizer label |
 | `InferenceError` | `code` from `ErrorCode`, `message`, `retryable`, `details`; JSON-serializable |
@@ -61,6 +61,30 @@ Token counts are in each backend's own units (characters for the reference model
 Implement `identity()`, `capabilities()` and `generate(request, deadline)`. Then add a test class that inherits `BackendContract` from `runtime_tests/test_inference.py` and sets `self.backend`. The shared contract tests cover response shape, determinism, zero-length output, context limits, timeouts and registry discovery.
 
 For external providers (Phase 3B and later), use `artifact_kind='external'` and put the provider's model identifier in `model_id`. API keys belong in the environment's secret store and must never appear in `ModelIdentity` or `details`.
+
+## Ollama backend (`quillan_inference.ollama`)
+
+This serves a local GGUF model through a running Ollama daemon. It uses only the standard library.
+
+```python
+from quillan_inference.ollama import OllamaBackend
+mini = OllamaBackend(
+    'crashoverridex/quillan-ronin-mini',
+    expected_sha256='7ae047fb2b5e7ef1fbc8b42cfae31443a46c317bddf867c15c410f2404ca8559',
+    provenance='Qwen2.5-0.5B-Instruct with late-layer weight edits (docs/evidence/2026-12-01-published-model-provenance.md)',
+    num_ctx=8192, max_new_tokens=256)
+```
+
+- **The weights are pinned.** `expected_sha256` must match the weights blob Ollama is actually serving. The adapter checks this at construction and again before every call, so re-pulling the tag can't silently swap the model.
+- **The label must be honest.** `provenance` is required, and it's copied into every response identity. Use the verified description from the evidence file, not the model card.
+- **No silent truncation.** Ollama quietly drops the start of an over-long prompt. To make that impossible, the adapter refuses any request whose UTF-8 byte count (system + template + prompt) plus `max_new_tokens` could exceed `num_ctx`. Byte-level BPE never produces more tokens than bytes, so the bound is safe. It is conservative, often by 3–4×. `num_ctx` is capped at the model's trained context length.
+- **System prompt.** `system=''` (the default) replaces the Modelfile's system prompt. `system=None` keeps it, and counts it against the budget. The published Dragon and Mini Modelfiles carry a ~0.6 MB system prompt that no `num_ctx` can hold.
+- **Greedy and seeded:** temperature 0, top_k 1, seed 0.
+- **How it finishes:** Ollama's `done_reason: stop` (end of sequence) maps to `finish_reason='end'`, and `length` maps to `length`. Stop sequences are not supported.
+- **Timeouts are hard.** HTTP calls use the remaining deadline as their socket timeout, so unlike the in-process backends a hung daemon can't block past it.
+- **Loopback only by default.** A non-loopback `host` needs `allow_remote=True`, because prompts would leave the machine.
+
+Live test (opt-in, needs a running daemon): `QUILLAN_OLLAMA_LIVE=<model>@<sha256> python -m unittest runtime_tests/test_ollama.py`
 
 ## Known limitations
 
