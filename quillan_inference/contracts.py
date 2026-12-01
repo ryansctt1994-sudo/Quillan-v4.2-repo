@@ -74,6 +74,8 @@ class ModelIdentity:
         _require(self.artifact_kind in ARTIFACT_KINDS, f'identity.artifact_kind must be one of {ARTIFACT_KINDS}')
         _require(self.artifact_sha256 is None or (isinstance(self.artifact_sha256, str) and _SHA256.match(self.artifact_sha256)),
                  'identity.artifact_sha256 must be lowercase hex SHA-256')
+        _require(self.artifact_kind != 'trained' or self.artifact_sha256 is not None,
+                 'a trained identity must be bound to an artifact_sha256')
 
     def to_dict(self):
         return asdict(self)

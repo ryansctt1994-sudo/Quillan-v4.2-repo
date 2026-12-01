@@ -112,6 +112,11 @@ class ReferenceContractTests(BackendContract, unittest.TestCase):
         with self.assertRaises(InferenceError):
             ReferenceBackend(self.model.train(), self.tok, artifact_kind='synthetic')
 
+    def test_in_memory_model_cannot_claim_trained(self):
+        with self.assertRaises(InferenceError) as ctx:
+            ReferenceBackend(self.model, self.tok, artifact_kind='trained')
+        self.assertEqual(ctx.exception.code, ErrorCode.ARTIFACT_REJECTED)
+
     def test_checkpoint_provenance_and_rejections(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'ref.pt'
@@ -149,14 +154,32 @@ class Misbehaving(SyntheticBackend):
             raise RuntimeError('secret internal detail')
         r = super().generate(request, deadline)
         if self.mode == 'spoof':
-            return replace(r, identity=replace(r.identity, artifact_kind='trained'))
+            return replace(r, identity=replace(r.identity, artifact_kind='trained', artifact_sha256='0' * 64))
         if self.mode == 'wrong_id':
             return replace(r, request_id='other')
         if self.mode == 'overrun':
             return replace(r, completion_tokens=request.max_new_tokens + 1)
         if self.mode == 'not_response':
             return {'text': r.text}
+        if self.mode == 'stop_lie':
+            return replace(r, finish_reason='stop')
+        if self.mode == 'usage_overrun':
+            return replace(r, prompt_tokens=self.capabilities().max_context_tokens)
         return r
+
+
+class BadMetadata(SyntheticBackend):
+    def __init__(self, mode):
+        super().__init__()
+        self.mode = mode
+
+    def identity(self):
+        if self.mode == 'raises':
+            raise RuntimeError('secret internal path')
+        return {'artifact_kind': 'trained'} if self.mode == 'wrong_type' else super().identity()
+
+    def capabilities(self):
+        return None if self.mode == 'caps_none' else super().capabilities()
 
 
 class IgnoresDeadline(SyntheticBackend):
@@ -175,11 +198,21 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(e.code, ErrorCode.ARTIFACT_REJECTED)
 
     def test_backend_misbehaviour_is_contained(self):
-        for mode in ('crash', 'spoof', 'wrong_id', 'overrun', 'not_response'):
+        for mode in ('crash', 'spoof', 'wrong_id', 'overrun', 'not_response', 'stop_lie', 'usage_overrun'):
             with self.subTest(mode=mode):
                 e = self.code(lambda: run_inference(Misbehaving(mode), req(), allow_synthetic=True))
                 self.assertEqual(e.code, ErrorCode.BACKEND_FAILURE)
                 self.assertNotIn('secret', json.dumps(e.to_dict()))
+
+    def test_bad_metadata_is_contained(self):
+        for mode in ('raises', 'wrong_type', 'caps_none'):
+            with self.subTest(mode=mode):
+                e = self.code(lambda: run_inference(BadMetadata(mode), req(), allow_synthetic=True))
+                self.assertEqual(e.code, ErrorCode.BACKEND_FAILURE)
+                self.assertNotIn('secret', json.dumps(e.to_dict()))
+                reg = BackendRegistry()
+                reg.register('bad', BadMetadata(mode))
+                self.assertEqual(self.code(reg.describe).code, ErrorCode.BACKEND_FAILURE)
 
     def test_late_success_is_still_timeout(self):
         e = self.code(lambda: run_inference(IgnoresDeadline(), req(n=5, timeout_s=0.5),
@@ -216,9 +249,11 @@ class ContractValidationTests(unittest.TestCase):
         self.assertEqual(ctx.exception.code, ErrorCode.UNSUPPORTED)
 
     def test_identity_and_capability_validation(self):
-        ok = dict(backend='b', model_id='m', architecture='a', artifact_kind='trained')
+        ok = dict(backend='b', model_id='m', architecture='a', artifact_kind='trained', artifact_sha256='0' * 64)
         ModelIdentity(**ok)
-        for change in (dict(artifact_kind='pretend'), dict(model_id=' '), dict(artifact_sha256='ABC')):
+        ModelIdentity(**{**ok, 'artifact_kind': 'external'})
+        for change in (dict(artifact_kind='pretend'), dict(model_id=' '), dict(artifact_sha256='ABC'),
+                       dict(artifact_sha256=None)):
             with self.subTest(change=change), self.assertRaises(InferenceError):
                 ModelIdentity(**{**ok, **change})
         for args in ((0, 1), (1, 0), (True, 1)):

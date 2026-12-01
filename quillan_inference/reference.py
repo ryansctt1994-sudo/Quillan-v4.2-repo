@@ -24,6 +24,9 @@ class ReferenceBackend:
         from quillan_runtime.checkpoint import FORMAT
         if model.training:
             raise InferenceError(ErrorCode.ARTIFACT_REJECTED, 'model must be in eval() mode')
+        if artifact_kind == 'trained' and not artifact_sha256:
+            raise InferenceError(ErrorCode.ARTIFACT_REJECTED,
+                                 'in-memory models cannot claim trained; load a hashed checkpoint with from_checkpoint')
         if len(tokenizer.characters) != model.cfg.vocab_size:
             raise InferenceError(ErrorCode.ARTIFACT_REJECTED, 'tokenizer does not match model vocabulary')
         self._torch, self._model, self._tok = torch, model, tokenizer
