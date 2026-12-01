@@ -16,6 +16,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))  # repository root
 
 from models import VARIANTS, build, ffn_parameters, gate_statistics  # noqa: E402
+from diagnostics import collect  # noqa: E402
 from quillan_runtime.model import Config  # noqa: E402
 
 DATA_SHA256 = '86c4e6aa9db7c042ec79f339dcb96d42b0075e16b8fc2e86bf0ca57e2dc565ed'
@@ -60,7 +61,7 @@ def evaluate(model, val, t):
     return total / (n * t)
 
 
-def run(variant, seed, steps, data, plan_sha):
+def run(variant, seed, steps, data, plan_sha, *, exploratory=False):
     torch.set_num_threads(THREADS)
     torch.use_deterministic_algorithms(True)
     train, val, vocab = load_data(data)
@@ -72,6 +73,10 @@ def run(variant, seed, steps, data, plan_sha):
     t = cfg.block_size
     eval_at = {round(steps * k / EVAL_POINTS) for k in range(1, EVAL_POINTS + 1)}
     curve, train_losses, step_times = [], [], []
+    diagnostics = []
+    if exploratory and variant == 'council':
+        probe = val[: 8 * t].view(8, t)
+        diagnostics.append({'step': 0, 'layers': collect(model, probe)})
     started = time.perf_counter()
     for step in range(steps):
         for group in opt.param_groups:
@@ -92,6 +97,8 @@ def run(variant, seed, steps, data, plan_sha):
             raise SystemExit(f'non-finite loss at step {step}')
         if step + 1 in eval_at:
             curve.append({'step': step + 1, 'val_loss': evaluate(model, val, t)})
+            if exploratory and variant == 'council':
+                diagnostics.append({'step': step + 1, 'layers': collect(model, probe)})
     timed = step_times[TIMING_SKIP:]
     val_loss = curve[-1]['val_loss']
     model.eval()
@@ -103,6 +110,9 @@ def run(variant, seed, steps, data, plan_sha):
         'step_seconds_median': statistics.median(timed), 'step_seconds_mean': statistics.fmean(timed),
         'train_seconds_total': time.perf_counter() - started,
         'gate_stats': gate_statistics(model, val[: 8 * t].view(8, t)),
+        **({'exploratory_diagnostics': diagnostics, 'exploratory_plan_sha256': hashlib.sha256(
+            (HERE / 'OCT_EXPLORATORY.md').read_bytes()).hexdigest(),
+            'timing_comparable_to_original_plan': False} if exploratory else {}),
         'config': {**CFG, 'vocab_size': vocab, 'batch': BATCH, 'lr': LR, 'warmup': WARMUP,
                    'min_lr_frac': MIN_LR_FRAC, 'weight_decay': WEIGHT_DECAY, 'betas': BETAS, 'clip': CLIP,
                    'threads': THREADS},
@@ -119,10 +129,19 @@ def main():
     p.add_argument('--steps', type=int, required=True)
     p.add_argument('--data', default=str(HERE / 'data' / 'input.txt'))
     p.add_argument('--out', required=True)
+    p.add_argument('--exploratory-diagnostics', action='store_true',
+                   help='Record exploratory metrics in a new output outside results/')
     a = p.parse_args()
     plan_sha = hashlib.sha256((HERE / 'PLAN.md').read_bytes()).hexdigest() if (HERE / 'PLAN.md').exists() else None
-    result = run(a.variant, a.seed, a.steps, a.data, plan_sha)
-    Path(a.out).write_text(json.dumps(result, indent=2) + '\n')
+    out = Path(a.out)
+    if a.exploratory_diagnostics and ((HERE / 'results').resolve() in out.resolve().parents or out.exists()):
+        p.error('exploratory output must be new and outside the original results directory')
+    result = run(a.variant, a.seed, a.steps, a.data, plan_sha, exploratory=a.exploratory_diagnostics)
+    if a.exploratory_diagnostics:
+        with out.open('x') as f:
+            f.write(json.dumps(result, indent=2, allow_nan=False) + '\n')
+    else:
+        out.write_text(json.dumps(result, indent=2) + '\n')
     print(json.dumps({k: result[k] for k in ('variant', 'seed', 'val_loss_nats', 'step_seconds_median')}))
 
 
