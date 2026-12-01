@@ -45,7 +45,8 @@ Each component falls into one of four tracks:
 | --- | --- | --- | --- |
 | `Quillan-v4.2-model/`, persona and research folders (`Claude/`, `Grok/`, `GPT/`, …), `Formal Papers/`, `Book Series/`, PDFs | Josh / upstream | Inherited, unchanged | Heritage |
 | `LICENSE`, `Common Creative License`, `Patent rider` | Josh | Inherited, unchanged | Heritage |
-| `README.md`, `requirements.txt` | Josh / upstream | **Modified in this fork** (evidence banner, dependency cleanup) | Heritage (modified) |
+| `QUILLAN_ORIGINAL_README.md` (formerly `README.md`), `requirements.txt` | Josh / upstream | **Modified in this fork** (evidence banner, dependency cleanup). The original README was renamed with history kept. | Heritage (modified) |
+| `README.md` | this fork | New front page for the repository; links to the original | Fork-independent |
 | `EVIDENCE_STATUS.md` | this fork | New (author: `ryansctt1994-sudo` **[confirm whether AI-assisted]**) | Fork-independent |
 | `quillan_runtime/` | this fork, *derived from* Josh's `quillan_v4_2.py` | New implementation of his architecture | Derivative |
 | `quillan_inference/`, `quillan_authz/`, `quillan_dreams/`, `quillan_mcp/`, `integration/`, tests, CI | this fork | New; no Quillan source code copied **[Josh to confirm whether he sees these as derivative]** | Fork-independent / Integration **[to agree]** |

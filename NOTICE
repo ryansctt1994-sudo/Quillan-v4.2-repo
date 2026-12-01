@@ -8,7 +8,9 @@ Patent Prohibition Rider (PPR-1.0) in the file "Patent rider".
 
 This repository (ryansctt1994-sudo/Quillan-v4.2-repo) is a fork of
 symmindprotocol618-dev/Quillan-v4.2-repo. Since the fork point (commit fcfc30d,
-2026-03-27) the following original files were modified: README.md, requirements.txt.
+2026-03-27) the following original files were modified: README.md (evidence banner
+added; now preserved as QUILLAN_ORIGINAL_README.md, replaced by a new README.md) and
+requirements.txt.
 Files added since then are mapped to their origin in ATTRIBUTION.md.
 
 ------------------------------------------------------------------------------------------
