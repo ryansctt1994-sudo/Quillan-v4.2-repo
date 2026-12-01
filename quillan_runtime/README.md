@@ -4,7 +4,7 @@ New supported reference entry point, derived from the dense council transformer 
 
 ## Run from repository root
 
-With Python 3.10+ and PyTorch 2.10.0 CPU (locally tested version; install using the official PyTorch instructions for your platform):
+With Python 3.10+ and PyTorch CPU (tested on 2.10.0 and 2.15.0; `pip install -r requirements-runtime.txt`, or install using the official PyTorch instructions for your platform):
 
     python -m unittest discover -s runtime_tests -v
     python -m quillan_runtime smoke
@@ -23,7 +23,7 @@ Executed locally on PyTorch 2.10.0+cpu with Python 3.11-compatible syntax. Four 
 
 ## Remaining gates
 
-- Existing tokenizer.json has only seven special-token entries with conflicting IDs; existing two .pt files are each 1751 bytes and adapter_model.bin is 50 bytes. Inspect trusted artifacts and recover actual trained weights and original vocabulary before migration.
+- Existing tokenizer.json has only seven special-token entries with conflicting IDs. The two tracked .pt files (identical, 1751 bytes) contain no tensors: `model_state` is the placeholder string `'ace_v4.2_trained_weights'`, and their config describes a LoRA adapter on Llama-3.2-3B, not this architecture. adapter_model.bin (50 bytes) is a comment line. Legacy conversion is blocked until real weights are recovered or trained. See docs/evidence/2026-12-01-phase2-reproduction-and-checkpoints.md.
 - Legacy model.py missing layers and v5.1 multimodal source are separate architectures. No silent conversion or architecture substitution. Reference cap excludes the historical 768-wide 33-layer dense configuration. Establish shape and numeric parity before any converter.
 - Add real training/evaluation receipts, independent artifact hashes and provenance, device-specific parity, sparse routing, and MCP adapters. API and legacy serving code are not repaired by this package; do not deploy them.
 - Reproducible environment lock and CI remain pending. Tests cover bounded synthetic execution, not all malformed inputs or supported hosts.
