@@ -104,6 +104,28 @@ class OllamaAdapterTests(unittest.TestCase):
         self.assertEqual(e.code, ErrorCode.CONTEXT_OVERFLOW)
         self.assertNotIn('/api/generate', [c[0] for c in fake.calls])
 
+    def test_budget_uses_refreshed_template_and_system(self):
+        # Same weights, but the served template grows after construction.
+        b, fake = make()
+        fake.template = 'T' * 1000
+        e = self.code(lambda: run_inference(b, InferenceRequest('r', 'hi', 4)))
+        self.assertEqual((e.code, e.details['limit']), (ErrorCode.CONTEXT_OVERFLOW, 512))
+        self.assertNotIn('/api/generate', [c[0] for c in fake.calls])
+        # Inherited system prompt grows after construction.
+        b, fake = make(system=None)
+        fake.system = 'S' * 1000
+        self.assertEqual(self.code(lambda: run_inference(b, InferenceRequest('r', 'hi', 4))).code,
+                         ErrorCode.CONTEXT_OVERFLOW)
+        # An explicit system override is unaffected by the Modelfile's system prompt.
+        b, fake = make(system='')
+        fake.system = 'S' * 1000
+        self.assertTrue(run_inference(b, InferenceRequest('r', 'hi', 4)).text)
+        # Malformed metadata fails closed.
+        b, fake = make()
+        fake.template = None
+        self.assertEqual(self.code(lambda: run_inference(b, InferenceRequest('r', 'hi', 4))).code,
+                         ErrorCode.BACKEND_FAILURE)
+
     def test_remote_hosts_need_explicit_opt_in(self):
         for host in ('http://10.0.0.5:11434', 'http://ollama.example.com:11434'):
             with self.subTest(host=host):
