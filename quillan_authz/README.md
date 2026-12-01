@@ -80,4 +80,4 @@ Before an `Authorizer` is configured, a dispatcher should use `quillan_authz.den
 python -m unittest runtime_tests/test_authz.py -v
 ```
 
-20 tests. I mutation-tested every guard in `check`: disabling any one of them makes at least one test fail.
+23 tests. I mutation-tested every guard in `check`, the shape check on grants and the audit-log snapshotting: disabling any one of them makes at least one test fail. `check` never raises. An internal error returns a `check_error` denial and still writes an audit entry.

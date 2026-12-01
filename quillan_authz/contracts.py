@@ -65,6 +65,7 @@ class Reason(str, Enum):
     GRANT_POLICY_CHANGED = 'grant_policy_changed'
     GRANT_REPLAYED = 'grant_replayed'
     APPROVER_NOT_AUTHORIZED = 'approver_not_authorized'
+    CHECK_ERROR = 'check_error'
 
 
 @dataclass(frozen=True)

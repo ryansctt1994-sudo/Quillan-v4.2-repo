@@ -1,5 +1,7 @@
 """Host-side authorizer: issues signed human grants and checks every tool call."""
 import hmac
+import math
+import re
 import secrets
 import threading
 import time
@@ -11,6 +13,23 @@ from .contracts import (ActionProposal, AuthzDecision, HumanAuthorization, Polic
 
 MAX_GRANT_TTL_S = 3600
 CLOCK_SKEW_S = 5
+_GRANT_ID = re.compile(r'^[0-9a-f]{32}$')
+_HEX64 = re.compile(r'^[0-9a-f]{64}$')
+_NAME = re.compile(r'^[A-Za-z0-9._:/@-]{1,128}$')
+
+
+def _well_formed(grant):
+    """Strict shape check before any field is hashed, compared or logged."""
+    def ts(v):
+        return type(v) in (int, float) and math.isfinite(v)
+    return (isinstance(grant, HumanAuthorization)
+            and isinstance(grant.grant_id, str) and _GRANT_ID.fullmatch(grant.grant_id) is not None
+            and isinstance(grant.signature, str) and _HEX64.fullmatch(grant.signature) is not None
+            and isinstance(grant.proposal_sha256, str) and _HEX64.fullmatch(grant.proposal_sha256) is not None
+            and isinstance(grant.policy_sha256, str) and _HEX64.fullmatch(grant.policy_sha256) is not None
+            and isinstance(grant.approver, str) and _NAME.fullmatch(grant.approver) is not None
+            and isinstance(grant.key_id, str) and _NAME.fullmatch(grant.key_id) is not None
+            and ts(grant.issued_at) and ts(grant.expires_at) and grant.schema == 'quillan.authz/v1')
 
 
 class MemoryNonceLedger:
@@ -89,7 +108,10 @@ class Authorizer:
     def check(self, proposal, arguments, live_tool, grant=None):
         """Decide one concrete call. ``arguments`` and ``live_tool`` are what will actually be dispatched."""
         now = self._clock()
-        decision = self._decide(proposal, arguments, live_tool, grant, now)
+        try:
+            decision = self._decide(proposal, arguments, live_tool, grant, now)
+        except Exception:  # last line of defense: check() never raises and never allows on error
+            decision = AuthzDecision(False, Reason.CHECK_ERROR, None)
         self.audit.append({'type': 'check', **decision.to_dict()}, now)
         return decision
 
@@ -112,12 +134,11 @@ class Authorizer:
             return AuthzDecision(True, Reason.ALLOWED_BY_POLICY, psha)
         if grant is None:
             return deny(Reason.GRANT_REQUIRED)
-        if not isinstance(grant, HumanAuthorization) or grant.key_id != self.key_id or not isinstance(grant.signature, str):
-            return deny(Reason.GRANT_INVALID, grant if isinstance(grant, HumanAuthorization) else None)
-        try:
-            expected = self._sign(grant.signed_fields())
-        except (TypeError, ValueError):
-            return deny(Reason.GRANT_INVALID)
+        if not _well_formed(grant):
+            return deny(Reason.GRANT_INVALID)  # malformed grant IDs are never echoed into the audit log
+        if grant.key_id != self.key_id:
+            return deny(Reason.GRANT_INVALID, grant)
+        expected = self._sign(grant.signed_fields())
         if not hmac.compare_digest(expected, grant.signature):
             return deny(Reason.GRANT_SIGNATURE, grant)
         if grant.proposal_sha256 != psha:

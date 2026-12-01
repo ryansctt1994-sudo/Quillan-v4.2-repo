@@ -116,11 +116,12 @@ class AuthorizerTests(unittest.TestCase):
         forged = Authorizer(bytes(32), policy(), clock=self.clock).issue(p, 'alice')  # attacker key, same key_id
         self.assertEqual(self.call(p, forged).reason, Reason.GRANT_SIGNATURE)
         for field, value in (('expires_at', g.expires_at + 10_000), ('approver', 'mallory'),
-                             ('proposal_sha256', '0' * 64), ('grant_id', 'other')):
+                             ('proposal_sha256', '0' * 64), ('grant_id', 'f' * 32)):
             with self.subTest(field=field):
                 self.assertEqual(self.call(p, replace(g, **{field: value})).reason, Reason.GRANT_SIGNATURE)
         self.assertEqual(self.call(p, replace(g, key_id='host-2')).reason, Reason.GRANT_INVALID)
         self.assertEqual(self.call(p, replace(g, issued_at=float('nan'))).reason, Reason.GRANT_INVALID)
+        self.assertEqual(self.call(p, replace(g, signature='0' * 64)).reason, Reason.GRANT_SIGNATURE)
         self.assertTrue(self.call(p, g).allowed)  # failed attempts did not burn the genuine grant
 
     def test_grant_bound_to_exact_proposal_arguments_and_tool(self):
@@ -173,7 +174,7 @@ class AuthorizerTests(unittest.TestCase):
         # approver from the policy already changes the policy hash.
         p = proposal()
         g = self.authz.issue(p, 'alice')
-        fields = dict(g.signed_fields(), approver='mallory', grant_id='crafted')
+        fields = dict(g.signed_fields(), approver='mallory', grant_id='c' * 32)
         crafted = HumanAuthorization(**fields, signature=self.authz._sign(fields))
         self.assertEqual(self.call(p, crafted).reason, Reason.APPROVER_NOT_AUTHORIZED)
 
@@ -221,6 +222,48 @@ class AuthorizerTests(unittest.TestCase):
         self.assertNotIn(KEY.hex(), json.dumps(entries))
         self.assertEqual(AuditLog.verify(entries), (True, None))
         self.assertEqual(self.authz.audit.head(), entries[-1]['entry_sha256'])
+
+    def test_audit_entries_are_independent_snapshots(self):
+        log = AuditLog()
+        event = {'type': 'x', 'nested': {'n': 1}, 'items': [1, 2]}
+        returned = log.append(event, 1.0)
+        event['nested']['n'] = 2                 # mutate the caller's input
+        event['items'].append(3)
+        returned['event']['nested']['n'] = 3     # mutate the value append() returned
+        listed = log.entries()
+        listed[0]['event']['nested']['n'] = 4    # mutate the value entries() returned
+        listed.append({'bogus': True})
+        stored = log.entries()
+        self.assertEqual(stored[0]['event'], {'type': 'x', 'nested': {'n': 1}, 'items': [1, 2]})
+        self.assertEqual(len(stored), 1)
+        self.assertEqual(AuditLog.verify(stored), (True, None))
+        with self.assertRaises(ValueError):
+            log.append({'bad': float('nan')}, 2.0)
+        self.assertEqual(len(log.entries()), 1)
+
+    def test_malformed_transported_grants_denied_and_audited(self):
+        p = proposal()
+        g = self.authz.issue(p, 'alice')
+        bad = [dict(signature='é' * 64), dict(signature='A' * 64), dict(signature=g.signature[:-1]),
+               dict(signature=None), dict(grant_id='é' * 32), dict(grant_id='x' * 33), dict(grant_id=object()),
+               dict(grant_id=['list']), dict(approver=None), dict(issued_at=True), dict(expires_at='never'),
+               dict(expires_at=float('inf')), dict(proposal_sha256=123), dict(key_id='\n'), dict(schema='v0')]
+        for change in bad:
+            with self.subTest(change=change):
+                before = len(self.authz.audit.entries())
+                d = self.call(p, replace(g, **change))
+                self.assertEqual((d.allowed, d.reason, d.grant_id), (False, Reason.GRANT_INVALID, None))
+                entries = self.authz.audit.entries()
+                self.assertEqual(len(entries), before + 1)
+                self.assertEqual(entries[-1]['event']['reason'], 'grant_invalid')
+        self.assertEqual(AuditLog.verify(self.authz.audit.entries()), (True, None))
+        self.assertTrue(self.call(p, g).allowed)
+
+    def test_check_never_raises_and_fails_closed(self):
+        self.authz.policy = None  # simulate a corrupted host object
+        d = self.call(proposal())
+        self.assertEqual((d.allowed, d.reason), (False, Reason.CHECK_ERROR))
+        self.assertEqual(self.authz.audit.entries()[-1]['event']['reason'], 'check_error')
 
     def test_audit_tampering_detected(self):
         self.authz.check(proposal(), {'path': 'a.txt', 'text': 'hi'}, WRITE)

@@ -5,9 +5,10 @@ A hash chain detects edits, reordering and truncation from the middle; it
 does not stop someone with write access from rebuilding the whole chain.
 Anchor the head hash externally, or sign it, for that.
 """
+import json
 import threading
 
-from .contracts import canonical_sha256
+from .contracts import canonical_json, canonical_sha256
 
 GENESIS = '0' * 64
 
@@ -17,19 +18,26 @@ class AuditLog:
         self._entries = []
         self._lock = threading.Lock()
 
+    @staticmethod
+    def _snapshot(value):
+        # Deep, JSON-only copy: callers never share mutable state with stored entries.
+        return json.loads(canonical_json(value))
+
     def append(self, event, at):
+        """Store an independent snapshot of ``event`` and return an independent copy of the entry."""
         if not isinstance(event, dict):
             raise TypeError('audit event must be a dict')
+        event = self._snapshot(event)
         with self._lock:
             prev = self._entries[-1]['entry_sha256'] if self._entries else GENESIS
             body = {'seq': len(self._entries), 'prev_sha256': prev, 'at': at, 'event': event}
             entry = dict(body, entry_sha256=canonical_sha256(body))
             self._entries.append(entry)
-            return entry
+            return self._snapshot(entry)
 
     def entries(self):
         with self._lock:
-            return [dict(e) for e in self._entries]
+            return self._snapshot(self._entries)
 
     def head(self):
         with self._lock:
