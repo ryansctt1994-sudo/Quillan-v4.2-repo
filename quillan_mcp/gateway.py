@@ -11,12 +11,7 @@ from typing import Protocol
 from quillan_dreams import DecisionRecord, DecisionRequest, SensitiveText
 from quillan_dreams.canonical import canonical_json, canonical_sha256
 
-try:
-    import quillan_authz
-except ModuleNotFoundError as exc:
-    if exc.name != 'quillan_authz':
-        raise
-    from . import _pending_authz as quillan_authz
+import quillan_authz
 
 ActionProposal = quillan_authz.ActionProposal
 ToolDescriptor = quillan_authz.ToolDescriptor
