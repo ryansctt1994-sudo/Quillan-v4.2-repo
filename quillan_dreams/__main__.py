@@ -14,7 +14,7 @@ def main():
     request = DecisionRequest('demo', 'Compare two local build approaches.', ('Reproducible build',),
                               constraints=('No network access',), values=('Human review',))
     record = run_decision(registry, request, RunPolicy('demo', max_new_tokens=32, allow_synthetic=True))
-    print(json.dumps(record.to_dict(), indent=2))
+    print(json.dumps(record.to_dict(), indent=2, ensure_ascii=False))
     return 0 if record.status == 'diagnostic_only' else 1
 
 

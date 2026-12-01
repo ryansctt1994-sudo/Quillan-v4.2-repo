@@ -1,9 +1,10 @@
 import json
 import unittest
 from dataclasses import replace
+from hashlib import sha256
 
 from quillan_inference import BackendRegistry, SyntheticBackend, ModelIdentity, InferenceResponse
-from quillan_dreams import DecisionRequest, RunPolicy, run_decision
+from quillan_dreams import DecisionRequest, RunPolicy, SensitiveText, run_decision
 
 
 class ScriptedBackend(SyntheticBackend):
@@ -157,6 +158,63 @@ class DreamsTests(unittest.TestCase):
         result = self.run_external()
         self.assertEqual(result.error_code, 'backend_failure')
         self.assertNotIn('private-path', json.dumps(result.to_dict()))
+
+    def test_unicode_request_is_measured_and_sent_as_text(self):
+        problem = '決' * 3000 + '\u2028'
+        self.request = replace(self.request, problem=problem)
+        self.assertEqual(self.run_external().status, 'review_required')
+        prompt = self.backend.calls[0].prompt
+        self.assertIn('決' * 3000, prompt)
+        self.assertEqual(json.loads(prompt.splitlines()[-1])['decision']['problem'], problem)
+
+    def test_sensitive_inputs_and_dependent_output_are_withheld(self):
+        self.request = replace(self.request, problem=SensitiveText('private problem'),
+                               criteria=(SensitiveText('private criterion'),),
+                               evidence=('public evidence', SensitiveText('private evidence')))
+        original = self.backend.generate
+
+        def echo(request, deadline):
+            response = original(request, deadline)
+            return replace(response, text='private evidence') if ':evidence' in request.request_id else response
+
+        self.backend.generate = echo
+        record = run_decision(self.registry, self.request,
+                              RunPolicy('external', max_new_tokens=32, allow_external=True,
+                                        sensitive_roles=('evidence',)))
+        self.assertEqual(record.status, 'review_required')
+        self.assertEqual(record.stages[4].status, 'withheld')
+        self.assertIsNone(record.stages[4].output)
+        for secret in ('private problem', 'private criterion', 'private evidence'):
+            self.assertIn(secret, self.backend.calls[1].prompt)
+            for index in (0, 2, 3):
+                self.assertNotIn(secret, self.backend.calls[index].prompt)
+            self.assertNotIn(secret, json.dumps(record.to_dict()))
+        self.assertIn('public evidence', self.backend.calls[0].prompt)
+        self.assertEqual(record.request.problem, '[redacted]')
+
+    def test_default_privacy_and_sensitive_synthesis(self):
+        self.request = replace(self.request, evidence=(SensitiveText('private evidence'),))
+        self.assertEqual(self.run_external().status, 'review_required')
+        self.assertTrue(all('private evidence' not in call.prompt for call in self.backend.calls))
+        record = run_decision(self.registry, self.request,
+                              RunPolicy('external', max_new_tokens=32, allow_external=True,
+                                        sensitive_roles=('synthesis',)))
+        self.assertEqual(record.stages[-1].status, 'withheld')
+        self.assertIsNone(record.proposal)
+
+    def test_record_sha256_matches_canonical_payload_and_detects_changes(self):
+        self.request = replace(self.request, problem='比較 CPU builds.')
+        record = self.run_external(clock=lambda: 0.0)
+        payload = record.to_dict()
+        digest = payload.pop('record_sha256')
+        encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False,
+                             separators=(',', ':'), allow_nan=False).encode('utf-8')
+        self.assertEqual(digest, sha256(encoded).hexdigest())
+        self.assertEqual(digest, record.record_sha256)
+        changed_stage = replace(record.stages[-1], output='Changed output')
+        self.assertNotEqual(digest, replace(record, stages=(*record.stages[:-1], changed_stage)).record_sha256)
+        blocked = run_decision(self.registry, self.request, RunPolicy('external'))
+        self.assertEqual(blocked.record_sha256, blocked.to_dict()['record_sha256'])
 
     def test_input_validation(self):
         for kwargs in ({'criteria': ()}, {'decision_id': 'bad/id'}, {'values': ['mutable']}, {'problem': ' '}):
