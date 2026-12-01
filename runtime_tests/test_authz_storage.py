@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from quillan_authz import ActionProposal, AuditLog, Authorizer, Policy, Reason, Rule, ToolDescriptor, canonical_sha256
-from quillan_authz.storage import SQLiteAuditLog, SQLiteNonceLedger
+from quillan_authz.storage import AuditIntegrityError, SQLiteAuditLog, SQLiteNonceLedger
 
 KEY = bytes(range(32))
 SCHEMA = canonical_sha256({'type': 'object'})
@@ -90,10 +90,73 @@ class StorageTests(unittest.TestCase):
             body = json.loads(conn.execute('SELECT body FROM audit WHERE seq=1').fetchone()[0])
             body['event']['reason'] = 'allowed_by_grant'
             conn.execute('UPDATE audit SET body=? WHERE seq=1', (json.dumps(body),))
-        self.assertEqual(AuditLog.verify(SQLiteAuditLog(path).entries()), (False, 1))
+        with self.assertRaises(AuditIntegrityError):
+            SQLiteAuditLog(path)
+        with self.assertRaises(AuditIntegrityError):
+            log.append({'type': 'check'}, 4.0)
         with sqlite3.connect(path) as conn:
             conn.execute('DELETE FROM audit WHERE seq=0')
-        self.assertEqual(AuditLog.verify(SQLiteAuditLog(path).entries())[0], False)
+        with self.assertRaises(AuditIntegrityError):
+            SQLiteAuditLog(path)
+
+    def test_trusted_checkpoint_detects_tail_truncation(self):
+        path = self.dir / 'audit.db'
+        log = SQLiteAuditLog(path)
+        log.append({'type': 'first'}, 1.0)
+        log.append({'type': 'second'}, 2.0)
+        anchor = log.checkpoint()
+        checked = SQLiteAuditLog(path, checkpoint=anchor)
+        checked.append({'type': 'third'}, 3.0)
+        self.assertEqual(checked.checkpoint()[0], 3)
+        with sqlite3.connect(path) as conn:
+            conn.execute('DELETE FROM audit WHERE seq >= 1')
+        # A valid unanchored prefix is inherently indistinguishable.
+        self.assertEqual(SQLiteAuditLog(path).checkpoint()[0], 1)
+        with self.assertRaises(AuditIntegrityError):
+            SQLiteAuditLog(path, checkpoint=anchor)
+        with self.assertRaises(AuditIntegrityError):
+            checked.append({'type': 'x'}, 4.0)
+
+    def test_checkpoint_detects_rebuilt_chain(self):
+        path = self.dir / 'audit.db'
+        log = SQLiteAuditLog(path)
+        log.append({'type': 'first'}, 1.0)
+        anchor = log.checkpoint()
+        with sqlite3.connect(path) as conn:
+            conn.execute('DELETE FROM audit')
+        log.append({'type': 'replacement'}, 1.0)
+        with self.assertRaises(AuditIntegrityError):
+            SQLiteAuditLog(path, checkpoint=anchor)
+
+    def test_row_index_and_duplicate_json_refused(self):
+        path = self.dir / 'audit.db'
+        log = SQLiteAuditLog(path)
+        log.append({'type': 'first'}, 1.0)
+        with sqlite3.connect(path) as conn:
+            conn.execute('UPDATE audit SET seq=7')
+        with self.assertRaises(AuditIntegrityError):
+            log.head()
+        with sqlite3.connect(path) as conn:
+            conn.execute('UPDATE audit SET seq=0, body=?', ('{"seq":0,"seq":0}',))
+        with self.assertRaises(AuditIntegrityError):
+            log.entries()
+
+    def test_audit_failure_denies_authorization(self):
+        auth = self.authorizer()
+        proposal = ActionProposal.for_call('d-1', canonical_sha256({'r': 1}), WRITE, ARGS)
+        grant = auth.issue(proposal, 'alice')
+        with sqlite3.connect(auth.audit.path) as conn:
+            conn.execute("UPDATE audit SET entry_sha256='bad'")
+        decision = auth.check(proposal, ARGS, WRITE, grant)
+        self.assertFalse(decision.allowed)
+        self.assertEqual(decision.reason, Reason.CHECK_ERROR)
+        with self.assertRaises(AuditIntegrityError):
+            auth.issue(proposal, 'alice')
+
+    def test_invalid_checkpoint_shape(self):
+        for checkpoint in ((True, '0' * 64), (-1, '0' * 64), (0, 'a' * 64), (1, 'bad')):
+            with self.subTest(checkpoint=checkpoint), self.assertRaises(ValueError):
+                SQLiteAuditLog(self.dir / 'audit.db', checkpoint=checkpoint)
 
     def test_snapshots_are_independent_and_bad_events_rejected(self):
         log = SQLiteAuditLog(self.dir / 'audit.db')

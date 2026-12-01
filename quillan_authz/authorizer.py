@@ -112,7 +112,12 @@ class Authorizer:
             decision = self._decide(proposal, arguments, live_tool, grant, now)
         except Exception:  # last line of defense: check() never raises and never allows on error
             decision = AuthzDecision(False, Reason.CHECK_ERROR, None)
-        self.audit.append({'type': 'check', **decision.to_dict()}, now)
+        try:
+            self.audit.append({'type': 'check', **decision.to_dict()}, now)
+        except Exception:
+            # No dispatch authorization without a successfully recorded decision.
+            # A grant consumed before an audit failure stays consumed: never retry it.
+            return AuthzDecision(False, Reason.CHECK_ERROR, None)
         return decision
 
     def _decide(self, proposal, arguments, live_tool, grant, now):
