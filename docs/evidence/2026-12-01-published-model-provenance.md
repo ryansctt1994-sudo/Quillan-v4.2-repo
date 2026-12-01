@@ -77,6 +77,10 @@ The cited filename `quillan_oni_5.4.0_step660_5.22GB.pt` does not exist on eithe
 
 This is a five-item smoke test. It establishes that the stack runs on real weights. It does not measure quality.
 
+**The baseline file is confounded.** In the sampled ranges, Mini's *unedited* matrices match a fresh Q8_0 quantization of the official `Qwen/Qwen2.5-0.5B-Instruct` safetensors to within rounding (§2). The published `Qwen2.5-0.5B-Instruct-GGUF` Q8_0 file (`ca59ca7f…`) does not match them: its tensors differ by 1–38% (mean absolute difference relative to mean |w|; layer 0 `attn_q` 0.38, layer 12 `ffn_down` 0.26, layer 23 `attn_output` 0.014). Any output difference between Mini and that file therefore mixes the five edits with a baseline difference.
+
+A clean control is Mini's own GGUF with the five edited matrices replaced by a Q8_0 quantization of the official weights. That file differs from Mini in exactly those five tensors and nothing else.
+
 ## 5. Compliance and configuration issues in the published artifacts
 
 1. **Licenses:**
