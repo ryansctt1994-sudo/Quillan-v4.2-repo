@@ -1,0 +1,65 @@
+{
+  "variant": "dense_wide",
+  "seed": 0,
+  "steps": 1500,
+  "tokens_trained": 6144000,
+  "val_loss_nats": 2.1209012545072117,
+  "val_bits_per_char": 3.0598137220927355,
+  "train_loss_last100": 2.058389666080475,
+  "curve": [
+    {
+      "step": 300,
+      "val_loss": 2.4279941247880936
+    },
+    {
+      "step": 600,
+      "val_loss": 2.31745067994986
+    },
+    {
+      "step": 900,
+      "val_loss": 2.2134789555546335
+    },
+    {
+      "step": 1200,
+      "val_loss": 2.1485531059116227
+    },
+    {
+      "step": 1500,
+      "val_loss": 2.1209012545072117
+    }
+  ],
+  "params_total": 2164161,
+  "params_ffn": 2113664,
+  "step_seconds_median": 0.43778826100015067,
+  "step_seconds_mean": 0.45313664166755296,
+  "train_seconds_total": 705.3798043079996,
+  "gate_stats": null,
+  "config": {
+    "block_size": 128,
+    "n_embd": 64,
+    "n_head": 4,
+    "n_layer": 2,
+    "n_council_experts": 32,
+    "dropout": 0.0,
+    "vocab_size": 65,
+    "batch": 32,
+    "lr": 0.001,
+    "warmup": 100,
+    "min_lr_frac": 0.1,
+    "weight_decay": 0.01,
+    "betas": [
+      0.9,
+      0.95
+    ],
+    "clip": 1.0,
+    "threads": 4
+  },
+  "environment": {
+    "torch": "2.15.0+cpu",
+    "python": "3.13.18",
+    "machine": "x86_64",
+    "processor_count": 4
+  },
+  "data_sha256": "86c4e6aa9db7c042ec79f339dcb96d42b0075e16b8fc2e86bf0ca57e2dc565ed",
+  "plan_sha256": "189e1bfa6903befd465a332188348b637181678bf125b5ee851ae8b7f2b63047"
+}
