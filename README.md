@@ -120,7 +120,7 @@ The adapter refuses to run if the served weights don't match the pinned hash, an
 | --- | --- |
 | Runtime, inference, DREAMS, authorisation, MCP | ✅ Implemented · tested · CI green on Python 3.11 & 3.13 |
 | Provenance of published Quillan models | ✅ Verified at tensor level: [evidence](docs/evidence/2026-12-01-published-model-provenance.md) |
-| Council vs. dense experiment | 🧪 Running. Plan fixed before any run: [`experiments/council_vs_dense`](experiments/council_vs_dense/PLAN.md) |
+| Council vs. dense experiment | ⏸️ Paused at 2 of 9 runs, so there's **no verdict yet**. The plan was fixed before any run: [plan](experiments/council_vs_dense/PLAN.md) · [status](experiments/council_vs_dense/results/STATUS.md) |
 | Trained native council model | ⏳ Not yet. The original ONI checkpoints record 2–100 training steps |
 | Sparse (top-k) routing, BitNet, CUDA | ⏳ Research track |
 | Production use | 🚫 Not authorised. This is a research repository |
@@ -130,7 +130,7 @@ The adapter refuses to run if the served weights don't match the pinned hash, an
 - 📑 [**EVIDENCE_STATUS.md**](EVIDENCE_STATUS.md): which claims are established and which are design narrative
 - 🧾 [**Model provenance**](docs/evidence/2026-12-01-published-model-provenance.md): what the published Quillan models actually are, with SHA-256 hashes
 - 🧾 [**Runtime reproduction**](docs/evidence/2026-12-01-phase2-reproduction-and-checkpoints.md): an independent re-run of the reference runtime
-- 🧪 [**Council vs. dense**](experiments/council_vs_dense/PLAN.md): does the council's learned gating beat an equally sized plain layer? Plan, data and decision rules were committed before any training run
+- 🧪 [**Council vs. dense**](experiments/council_vs_dense/PLAN.md): does the council's learned gating beat an equally sized plain layer? Plan, data and decision rules were committed before any training run. Currently **paused at 2 of 9 runs** ([status](experiments/council_vs_dense/results/STATUS.md))
 - 🗺️ [**Roadmap and handoff**](docs/HANDOFF.md): what's next, in priority order
 
 ## 📜 The original Quillan
