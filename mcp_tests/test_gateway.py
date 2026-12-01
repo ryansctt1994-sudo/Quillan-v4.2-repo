@@ -3,15 +3,11 @@ from types import SimpleNamespace
 import unittest
 from importlib.metadata import PackageNotFoundError, version
 
+from quillan_authz import Authorizer, Policy, Rule, canonical_json as authz_json, canonical_sha256 as authz_sha256
 from quillan_dreams import DecisionRecord, DecisionRequest, RunPolicy, SensitiveText, run_decision
-from quillan_dreams.canonical import canonical_sha256
+from quillan_dreams.canonical import canonical_json, canonical_sha256
 from quillan_inference import BackendRegistry, InferenceResponse, ModelIdentity, SyntheticBackend
 from quillan_mcp import MCPGateway, MCPServer, ToolDescriptor, collect_evidence, prepare_action
-
-try:
-    from quillan_authz import Authorizer, Policy, Rule, canonical_sha256 as authz_sha256
-except ModuleNotFoundError:
-    Authorizer = None
 
 try:
     sdk_version = version('mcp')
@@ -128,16 +124,10 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
                 prepare_action(RECORD, PIN, args)
 
 
-@unittest.skipUnless(Authorizer is not None, 'requires PR #10')
 class AuthorizedGatewayTests(unittest.IsolatedAsyncioTestCase):
-    def test_hash_equivalence(self):
-        from quillan_dreams._canonical_fallback import canonical_sha256 as standalone
-        for value in ('計画', {'items': [[1, 'é'], None]}):
-            self.assertEqual(standalone(value), authz_sha256(value))
-        for value in (float('nan'), {1: 'a'}, {'items': [{1: 'a'}]}):
-            for digest in (standalone, authz_sha256):
-                with self.assertRaises(ValueError):
-                    digest(value)
+    def test_dreams_reexports_authorization_canonical_functions(self):
+        self.assertIs(canonical_json, authz_json)
+        self.assertIs(canonical_sha256, authz_sha256)
 
     async def test_exact_grant_swaps_live_drift_and_replay(self):
         payload = RECORD.to_dict()

@@ -8,15 +8,9 @@ import json
 import re
 from typing import Protocol
 
+import quillan_authz
 from quillan_dreams import DecisionRecord, DecisionRequest, SensitiveText
-from quillan_dreams.canonical import canonical_json, canonical_sha256
-
-try:
-    import quillan_authz
-except ModuleNotFoundError as exc:
-    if exc.name != 'quillan_authz':
-        raise
-    from . import _pending_authz as quillan_authz
+from quillan_authz import canonical_json, canonical_sha256
 
 ActionProposal = quillan_authz.ActionProposal
 ToolDescriptor = quillan_authz.ToolDescriptor
@@ -81,7 +75,7 @@ class MCPGateway:
                 raise ValueError('Duplicate verified tool descriptor')
             self._effects[key] = descriptor.effect
 
-        if authorizer is not None and not isinstance(authorizer, getattr(quillan_authz, 'Authorizer', ())):
+        if authorizer is not None and not isinstance(authorizer, quillan_authz.Authorizer):
             raise TypeError('Expected a host-configured quillan_authz.Authorizer')
         self._check = quillan_authz.deny_all if authorizer is None else authorizer.check
 
