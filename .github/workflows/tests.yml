@@ -1,0 +1,60 @@
+name: tests
+
+# Runs every Quillan test suite present on the branch. Suites that a stacked branch
+# has not added yet (DREAMS, MCP) are skipped with an explicit notice, never silently.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install runtime dependencies (CPU PyTorch)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
+          if [ -d mcp_tests ]; then python -m pip install "mcp>=1.30,<2"; fi
+          python -m pip freeze | grep -iE '^(torch|mcp)=' || true
+
+      - name: Runtime, inference, Ollama adapter and authorization tests
+        run: python -m unittest discover -s runtime_tests -v
+
+      - name: Integration build tests
+        run: python -m unittest discover -s integration -p 'test_*.py' -v
+
+      - name: DREAMS tests
+        run: |
+          if [ -d dreams_tests ]; then python -m unittest discover -s dreams_tests -v
+          else echo "::notice::dreams_tests not present on this branch"; fi
+
+      - name: MCP gateway tests
+        run: |
+          if [ -d mcp_tests ]; then python -m unittest discover -s mcp_tests -v
+          else echo "::notice::mcp_tests not present on this branch"; fi
+
+      - name: CPU reference smoke
+        run: python -m quillan_runtime smoke
