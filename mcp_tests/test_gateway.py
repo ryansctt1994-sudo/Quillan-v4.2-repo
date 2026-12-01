@@ -1,6 +1,7 @@
 from dataclasses import replace
 from types import SimpleNamespace
 import unittest
+from importlib.metadata import PackageNotFoundError, version
 
 from quillan_dreams import DecisionRecord, DecisionRequest, RunPolicy, SensitiveText, run_decision
 from quillan_dreams.canonical import canonical_sha256
@@ -13,10 +14,15 @@ except ModuleNotFoundError:
     Authorizer = None
 
 try:
+    sdk_version = version('mcp')
+except PackageNotFoundError:
+    FastMCP = None
+else:
+    major, minor = map(int, sdk_version.split('.')[:2])
+    if major != 1 or minor < 30:
+        raise RuntimeError(f'Expected mcp>=1.30,<2, found {sdk_version}')
     from mcp.server.fastmcp import FastMCP
     from mcp.shared.memory import create_connected_server_and_client_session
-except ModuleNotFoundError:
-    FastMCP = None
 
 
 SCHEMA = {'type': 'object'}
@@ -89,6 +95,30 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
             await collect_evidence(self.gateway, REQUEST, RECORD, prepare_action(RECORD, unknown, ARGS), ARGS)
         self.assertEqual(self.session.calls, [])
 
+    async def test_unknown_dispatch_server_is_denied(self):
+        descriptor = replace(PIN, server='missing')
+        with self.assertRaisesRegex(PermissionError, 'Unknown MCP server'):
+            await self.gateway.dispatch(RECORD, prepare_action(RECORD, descriptor, ARGS), ARGS)
+        self.assertEqual(self.session.calls, [])
+
+    async def test_large_evidence_is_bounded_and_hashed(self):
+        from hashlib import sha256
+        from unittest.mock import AsyncMock
+        proposal = prepare_action(RECORD, PIN, ARGS)
+        for size in (2048, 20000):
+            original = '計' * size
+            result = SimpleNamespace(isError=False, structuredContent=None,
+                                     content=[SimpleNamespace(type='text', text=original)])
+            gateway = SimpleNamespace(dispatch=AsyncMock(return_value=result))
+            request = await collect_evidence(gateway, REQUEST, RECORD, proposal, ARGS)
+            chunks = [item.text for item in request.evidence]
+            self.assertTrue(all(len(chunk) <= 1024 for chunk in chunks))
+            self.assertIn(f'original_chars={size}', chunks[0])
+            self.assertIn(sha256(original.encode()).hexdigest(), chunks[0])
+            self.assertEqual('[truncated]' in chunks[0], size == 20000)
+            if size == 2048:
+                self.assertEqual(sum(chunk.count('計') for chunk in chunks), size)
+
     def test_preparation_requires_review_and_exact_json_arguments(self):
         for record in (replace(RECORD, status='diagnostic_only'), replace(RECORD, proposal=None)):
             with self.assertRaises(ValueError):
@@ -100,6 +130,15 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
 
 @unittest.skipUnless(Authorizer is not None, 'requires PR #10')
 class AuthorizedGatewayTests(unittest.IsolatedAsyncioTestCase):
+    def test_hash_equivalence(self):
+        from quillan_dreams._canonical_fallback import canonical_sha256 as standalone
+        for value in ('計画', {'items': [[1, 'é'], None]}):
+            self.assertEqual(standalone(value), authz_sha256(value))
+        for value in (float('nan'), {1: 'a'}, {'items': [{1: 'a'}]}):
+            for digest in (standalone, authz_sha256):
+                with self.assertRaises(ValueError):
+                    digest(value)
+
     async def test_exact_grant_swaps_live_drift_and_replay(self):
         payload = RECORD.to_dict()
         digest = payload.pop('record_sha256')

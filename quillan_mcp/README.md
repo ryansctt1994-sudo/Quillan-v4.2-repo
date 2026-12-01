@@ -52,3 +52,11 @@ review-required binding for this flow.
 denials. The cross-branch tests also exercise exact grants, argument and
 schema changes, replay and redaction with PR #10 on the import path. The
 in-memory MCP test additionally needs the optional Python SDK (`mcp<2`).
+
+Install the supported SDK with `pip install -r requirements-mcp.txt`.
+A server can redefine a tool between discovery and `call_tool`. Host verification
+and the authorization check cannot make those two protocol operations atomic.
+Tool results are untrusted prompt-injection sources even for verified reads.
+Oversized evidence uses bounded chunks. The first chunk records the original
+Unicode character count and SHA-256 of the UTF-8 text. Multiple text blocks
+are joined with a newline. A truncated prefix carries a `[truncated]` marker.

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
+from hashlib import sha256
 import json
 import re
 from typing import Protocol
@@ -127,7 +128,9 @@ class MCPGateway:
         if (proposal.decision_id, proposal.record_sha256) != (expected.decision_id, expected.record_sha256):
             raise PermissionError('MCP proposal does not bind to this DREAMS record')
 
-        server = self._servers[proposal.tool.server]
+        server = self._servers.get(proposal.tool.server)
+        if server is None:
+            raise PermissionError('Unknown MCP server')
         live_tool = (await self._discover(server)).get(proposal.tool.tool)
         try:
             decision = self._check(proposal, actual_arguments, live_tool, grant)
@@ -161,4 +164,39 @@ async def collect_evidence(gateway: MCPGateway, request: DecisionRequest, record
         items = tuple(block.text for block in result.content if block.type == 'text')
     if not items:
         raise ValueError('MCP tool returned no text or structured evidence')
-    return replace(request, evidence=(*request.evidence, *(SensitiveText(item) for item in items)))
+    try:
+        return replace(request, evidence=(*request.evidence, *(SensitiveText(item) for item in items)))
+    except ValueError:
+        return _chunk_evidence(request, '\n'.join(items))
+
+
+def _chunk_evidence(request, text):
+    """Keep the longest prefix fitting both item and serialized request limits."""
+    digest = sha256(text.encode('utf-8')).hexdigest()
+    metadata = f'[MCP original_chars={len(text)} sha256={digest}]'
+    slots = 16 - len(request.evidence)
+
+    def candidate(length):
+        header = metadata + (' [truncated]' if length < len(text) else '')
+        chunks = [header + ' ' + text[:min(length, 1023 - len(header))]]
+        consumed = len(chunks[0]) - len(header) - 1
+        for start in range(consumed, length, 1020):
+            chunks.append('MCP ' + text[start:min(start + 1020, length)])
+        return replace(request, evidence=(*request.evidence, *(SensitiveText(chunk) for chunk in chunks)))
+
+    low, high = 0, min(len(text), slots * 1024)
+    if high == len(text):
+        try:
+            return candidate(high)
+        except ValueError:
+            high -= 1
+    best = candidate(0)
+    while low <= high:
+        mid = (low + high) // 2
+        try:
+            best = candidate(mid)
+        except ValueError:
+            high = mid - 1
+        else:
+            low = mid + 1
+    return best
