@@ -52,7 +52,8 @@ Token counts are in each backend's own units (characters for the reference model
 - **No fallback.** `BackendRegistry.get` for an unknown name raises `backend_unavailable` and lists the available names. It never substitutes another backend.
 - **Capability checks before any work runs.** Unsupported decoding modes or stop sequences return `unsupported`. Generation above the backend limit returns `context_overflow`.
 - **Identity binding.** The response's `identity` and `request_id` must exactly match what the backend advertises, so a backend cannot relabel itself as `trained` in a single response.
-- **Containment.** Raw backend exceptions become `backend_failure`, with only the exception type in the message. Malformed responses and over-generation are rejected.
+- **Containment.** Raw backend exceptions, including those from `identity()` and `capabilities()`, become `backend_failure` with only the exception type in the message. Metadata of the wrong type, malformed responses, over-generation, reported usage beyond the backend's own context limit, and `finish_reason='stop'` when no stop sequence was requested are all rejected.
+- **Trained claims need a hash.** A `trained` identity must carry an `artifact_sha256`. The reference adapter only grants `trained` through `from_checkpoint`, so an in-memory model can't call itself trained.
 - **Deadlines.** Backends call `deadline.check()` between tokens. A result that arrives after the deadline is still reported as `timeout`.
 
 ## Writing a new backend

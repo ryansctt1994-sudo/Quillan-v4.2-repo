@@ -45,13 +45,26 @@ class InferenceBackend(Protocol):
     def generate(self, request: InferenceRequest, deadline: Deadline) -> InferenceResponse: ...
 
 
+def _metadata(backend):
+    """Fetch identity and capabilities; raw exceptions and wrong types never escape."""
+    try:
+        identity, caps = backend.identity(), backend.capabilities()
+    except InferenceError:
+        raise
+    except Exception as exc:
+        raise InferenceError(ErrorCode.BACKEND_FAILURE, f'{type(exc).__name__} reading backend metadata') from None
+    if not isinstance(identity, ModelIdentity) or not isinstance(caps, BackendCapabilities):
+        raise InferenceError(ErrorCode.BACKEND_FAILURE, 'backend metadata has the wrong type')
+    return identity, caps
+
+
 def run_inference(backend, request, *, allow_synthetic=False, clock=time.monotonic):
     """The single supported call path. Fails closed; never substitutes a backend."""
     if not isinstance(request, InferenceRequest):
         raise InferenceError(ErrorCode.INVALID_REQUEST, 'expected InferenceRequest')
     if not isinstance(backend, InferenceBackend):
         raise InferenceError(ErrorCode.BACKEND_UNAVAILABLE, 'object does not implement InferenceBackend')
-    identity, caps = backend.identity(), backend.capabilities()
+    identity, caps = _metadata(backend)
     if identity.artifact_kind == 'synthetic' and not allow_synthetic:
         raise InferenceError(ErrorCode.ARTIFACT_REJECTED, 'synthetic backend refused; pass allow_synthetic=True only in tests',
                              details={'model_id': identity.model_id})
@@ -77,6 +90,10 @@ def run_inference(backend, request, *, allow_synthetic=False, clock=time.monoton
         raise InferenceError(ErrorCode.BACKEND_FAILURE, 'response request_id or identity does not match backend')
     if response.completion_tokens > request.max_new_tokens:
         raise InferenceError(ErrorCode.BACKEND_FAILURE, 'backend exceeded max_new_tokens')
+    if response.prompt_tokens + response.completion_tokens > caps.max_context_tokens:
+        raise InferenceError(ErrorCode.BACKEND_FAILURE, 'backend reported usage beyond its own context limit')
+    if response.finish_reason == 'stop' and not request.stop:
+        raise InferenceError(ErrorCode.BACKEND_FAILURE, 'finish_reason stop without requested stop sequences')
     deadline.check()  # a backend that ignored the deadline still cannot report success late
     return replace(response, latency_s=round(deadline.elapsed(), 6))
 
@@ -102,8 +119,11 @@ class BackendRegistry:
                                  details={'available': sorted(self._backends)}) from None
 
     def describe(self):
-        return [{'name': n, 'identity': b.identity().to_dict(), 'capabilities': b.capabilities().to_dict()}
-                for n, b in sorted(self._backends.items())]
+        entries = []
+        for name, backend in sorted(self._backends.items()):
+            identity, caps = _metadata(backend)
+            entries.append({'name': name, 'identity': identity.to_dict(), 'capabilities': caps.to_dict()})
+        return entries
 
     def run(self, name, request, **kwargs):
         return run_inference(self.get(name), request, **kwargs)
