@@ -16,7 +16,8 @@ SCHEMA_VERSION = 'quillan.inference/v1'
 
 ARTIFACT_KINDS = ('trained', 'synthetic', 'external')
 DECODING_MODES = ('greedy',)
-FINISH_REASONS = ('length', 'stop')
+# length: hit max_new_tokens; stop: a requested stop sequence matched; end: the model ended on its own (EOS)
+FINISH_REASONS = ('length', 'stop', 'end')
 _REQUEST_ID = re.compile(r'^[A-Za-z0-9._:-]{1,128}$')
 _SHA256 = re.compile(r'^[0-9a-f]{64}$')
 
