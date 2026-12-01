@@ -1,11 +1,7 @@
-"""Canonical JSON contract shared with the authorization proposal format."""
-from hashlib import sha256
-import json
-
-
-def canonical_json(value):
-    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
-
-
-def canonical_sha256(value):
-    return sha256(canonical_json(value).encode('utf-8')).hexdigest()
+"""Use the host authorization contract whenever it is present."""
+try:
+    from quillan_authz import canonical_json, canonical_sha256
+except ModuleNotFoundError as exc:
+    if exc.name != 'quillan_authz':
+        raise
+    from ._canonical_fallback import canonical_json, canonical_sha256
