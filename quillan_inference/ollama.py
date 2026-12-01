@@ -69,14 +69,10 @@ class OllamaBackend:
         if type(max_new_tokens) is not int or not 1 <= max_new_tokens < num_ctx:
             raise InferenceError(ErrorCode.INVALID_REQUEST, 'max_new_tokens must be 1..num_ctx-1')
         self._num_ctx = num_ctx
-        self._overhead = len(show.get('template', '').encode('utf-8')) + TEMPLATE_SLACK_BYTES
-        if system is None:  # keep the Modelfile's own system prompt; count it against the budget
-            self._overhead += len(show.get('system', '').encode('utf-8'))
-        else:
-            self._overhead += len(system.encode('utf-8'))
-        if self._overhead + 1 + max_new_tokens > num_ctx:
+        overhead = self._overhead_bytes(show)
+        if overhead + 1 + max_new_tokens > num_ctx:
             raise InferenceError(ErrorCode.CONTEXT_OVERFLOW, 'system prompt and template leave no room in num_ctx',
-                                 details={'overhead_bytes': self._overhead, 'num_ctx': num_ctx})
+                                 details={'overhead_bytes': overhead, 'limit': num_ctx})
         details = show.get('details', {})
         self._identity = ModelIdentity(
             backend='ollama', model_id=f'{model}@{expected_sha256[:12]}',
@@ -84,6 +80,16 @@ class OllamaBackend:
             artifact_kind='trained', artifact_sha256=expected_sha256, artifact_format='gguf', provenance=provenance)
         self._caps = BackendCapabilities(max_context_tokens=num_ctx, max_new_tokens=max_new_tokens,
                                          tokenizer=f'ollama:{arch}')
+
+    def _overhead_bytes(self, show):
+        """Template + system prompt bytes, from the metadata Ollama is serving right now."""
+        def text(key):
+            value = show.get(key, '')
+            if not isinstance(value, str):
+                raise InferenceError(ErrorCode.BACKEND_FAILURE, f'ollama show {key} is not a string')
+            return value
+        system = text('system') if self._system is None else self._system  # None: inherit the Modelfile's
+        return len(text('template').encode('utf-8')) + len(system.encode('utf-8')) + TEMPLATE_SLACK_BYTES
 
     # -- transport -------------------------------------------------------
     def _post(self, path, payload, timeout):
@@ -131,13 +137,15 @@ class OllamaBackend:
         return self._caps
 
     def generate(self, request, deadline):
-        bound = self._overhead + len(request.prompt.encode('utf-8')) + request.max_new_tokens
+        deadline.check()
+        # Re-read what Ollama serves now: the weights may have been re-pulled, and the template or
+        # system prompt can change even when the weights do not. The budget uses this fresh metadata.
+        show = self._show(timeout=deadline.remaining())
+        deadline.check()
+        bound = self._overhead_bytes(show) + len(request.prompt.encode('utf-8')) + request.max_new_tokens
         if bound > self._num_ctx:
             raise InferenceError(ErrorCode.CONTEXT_OVERFLOW, 'request may exceed num_ctx (byte upper bound)',
                                  details={'upper_bound_tokens': bound, 'limit': self._num_ctx})
-        deadline.check()
-        self._show(timeout=deadline.remaining())  # weights may have been re-pulled since construction
-        deadline.check()
         if request.max_new_tokens == 0:
             return InferenceResponse(request.request_id, '', self._identity, 0, 0, 'length')
         payload = {'model': self._model, 'prompt': request.prompt, 'stream': False,
