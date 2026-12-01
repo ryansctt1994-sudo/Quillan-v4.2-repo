@@ -56,5 +56,12 @@ jobs:
           if [ -d mcp_tests ]; then python -m unittest discover -s mcp_tests -v
           else echo "::notice::mcp_tests not present on this branch"; fi
 
+      - name: WX-CJSON-1 opt-in contract tests
+        run: |
+          if [ -d contract_tests ]; then
+            python -m pip install -r requirements-wx-cjson.txt
+            python -m unittest discover -s contract_tests -v
+          else echo "::notice::contract_tests not present on this branch"; fi
+
       - name: CPU reference smoke
         run: python -m quillan_runtime smoke
