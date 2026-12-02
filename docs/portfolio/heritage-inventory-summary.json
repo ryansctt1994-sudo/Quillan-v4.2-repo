@@ -1,0 +1,24 @@
+{
+  "schema": "quillan.corpus_inventory/v1",
+  "source_commit": "de2ec1e2ced56736134bb42ed8c7008899b6e9ed",
+  "tree_complete": true,
+  "tracked_blob_paths": 817,
+  "distinct_git_blob_ids": 651,
+  "identical_blob_groups": 72,
+  "additional_identical_blob_paths": 166,
+  "tracked_blob_bytes": 190861339,
+  "distinct_blob_bytes": 163912356,
+  "gitlinks": 4,
+  "counts": {
+    "KEEP_CANDIDATE": 52,
+    "PROVENANCE_REVIEW": 764,
+    "DUPLICATE_OR_HISTORY_REVIEW": 1,
+    "UPSTREAM_REFERENCE_REVIEW": 4
+  },
+  "limitations": [
+    "Git blob identity, not SHA-256 manifest",
+    "No submodule expansion, LFS object retrieval, working-tree history or untracked files",
+    "No content inspection or ownership/license clearance",
+    "Disposition is a proposed review queue, not deletion authorization"
+  ]
+}
