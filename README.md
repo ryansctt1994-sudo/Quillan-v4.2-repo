@@ -161,3 +161,7 @@ Quillan v4.2 © 2025 Joshua Don Lee. Licensed under the [Apache License 2.0](LIC
 <br>
 <sub><i>Preserve the origin. Advance the science. Share the credit.</i></sub>
 </div>
+
+The [claim registry](CLAIMS.yaml) links the enhanced-council structural tests to
+their [retained receipts](evidence/README.md). [Limitations](LIMITATIONS.md)
+describes the scope of those measurements.
