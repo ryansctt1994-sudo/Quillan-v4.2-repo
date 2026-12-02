@@ -284,3 +284,9 @@ session = ort.InferenceSession(
 
 **Ready for SOTA performance!** 🚀
 
+
+### Evidence status
+
+The architecture and performance targets above are historical design claims.
+The enhanced-council tests exercise routing and tensor behavior on synthetic
+inputs. See the [repository evidence record](../EVIDENCE_STATUS.md) for measured results.
