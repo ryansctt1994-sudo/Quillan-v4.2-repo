@@ -51,6 +51,16 @@ This repository turns that idea into software you can run and audit:
 <br><sub><i>Concept illustration from the original Quillan design. The performance figures in it are design targets, not measured results.</i></sub>
 </div>
 
+## 🎯 Who Quillan is for
+
+**Proposed initial use case:** a human-supervised research and engineering decision-support assistant for adult researchers, developers and technical teams in a controlled workspace.
+
+Quillan helps a person compare approaches, assess evidence, review technical decisions and propose concrete actions. Its initial operating environment is a trusted local host or an externally isolated research sandbox, not an autonomous production agent. Start with advisory-only use; enable specifically verified tools only under host policy. The framework is not itself a sandbox.
+
+Governance should be proportionate to the consequences: conversation and analysis do not need the same action-approval gates as modifying files, calling external services or operating critical systems. Production, child-facing education, clinical decision-making and public infrastructure are outside the current qualified scope.
+
+See [intended use, deployment profiles and pilot acceptance criteria](docs/INTENDED_USE.md) for the proposed scope, threat model, concrete example and remaining gates. This proposal is subject to maintainer review and is not a deployment authorization.
+
 ## 🏗️ Architecture
 
 ```mermaid
@@ -68,7 +78,7 @@ flowchart TD
     D -- review_required --> H
 ```
 
-Models **advise**. People **decide**. Only a signed, single-use, human-issued grant can authorise a tool call, and every check lands in a tamper-evident audit chain.
+Models **advise**. People **decide**. Every tool dispatch must pass host authorization: only explicitly policy-permitted reads may be allowed automatically; writes and external side effects require a signed, single-use, host-issued grant representing human approval. Unknown or disallowed calls are refused. The audit chain is tamper-evident, not tamper-proof.
 
 ## 📦 Packages
 
