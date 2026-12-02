@@ -1,0 +1,5 @@
+start council seed=0
+{"variant": "council", "seed": 0, "val_loss_nats": 2.1985364053334213, "step_seconds_median": 0.3471720679995087}
+start dense_wide seed=0
+{"variant": "dense_wide", "seed": 0, "val_loss_nats": 2.1209012545072117, "step_seconds_median": 0.43778826100015067}
+start dense_narrow seed=0

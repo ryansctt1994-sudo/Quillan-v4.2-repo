@@ -1,7 +1,7 @@
 import pytest
 
-from quillan_runtime import CouncilOrchestrator
-from quillan_runtime.router import CouncilRouter
+from quillan_mvp import CouncilOrchestrator
+from quillan_mvp.router import CouncilRouter
 
 
 def test_router_selects_builder_and_skeptic_for_claimed_product() -> None:

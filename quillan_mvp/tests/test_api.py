@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from quillan_runtime.api import app
+from quillan_mvp.api import app
 
 client = TestClient(app)
 

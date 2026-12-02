@@ -44,7 +44,7 @@ class CouncilResponseModel(BaseModel):
 def health() -> dict[str, str]:
     return {
         "status": "ok",
-        "runtime": "quillan-runtime",
+        "runtime": "quillan-mvp",
         "version": __version__,
         "evidence_status": "experimental",
     }

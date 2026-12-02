@@ -1,0 +1,12 @@
+[submodule "components/quillan.cpp"]
+	path = components/quillan.cpp
+	url = https://github.com/ryansctt1994-sudo/quillan.cpp.git
+[submodule "components/muse-kernels"]
+	path = components/muse-kernels
+	url = https://github.com/ryansctt1994-sudo/muse-open-kernal-research-.git
+[submodule "components/mcp-devkit"]
+	path = components/mcp-devkit
+	url = https://github.com/ryansctt1994-sudo/MCP-DevKit.git
+[submodule "components/validation-kit"]
+	path = components/validation-kit
+	url = https://github.com/ryansctt1994-sudo/Validation-test-kit-.git

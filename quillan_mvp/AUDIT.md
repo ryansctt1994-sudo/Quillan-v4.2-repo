@@ -8,7 +8,7 @@ Reference upstream: `leeex1/Quillan-Ronin`
 
 The original project contains substantial ideation, model code, training experiments, prompts, diagrams, and architectural language. It does not currently provide one small, stable, reproducible product boundary that supports the strongest public claims.
 
-The recovery decision is to preserve the research archive while creating a clean executable baseline under `quillan_runtime/`.
+The recovery decision is to preserve the research archive while creating a clean executable baseline under `quillan_mvp/`.
 
 ## Material gaps observed
 

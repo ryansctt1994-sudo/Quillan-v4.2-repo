@@ -3,7 +3,7 @@ requires = ["hatchling>=1.26"]
 build-backend = "hatchling.build"
 
 [project]
-name = "quillan-runtime"
+name = "quillan-mvp"
 version = "0.1.0"
 description = "Evidence-grounded, deterministic council orchestration runtime for Quillan."
 readme = "README.md"
@@ -24,10 +24,10 @@ dev = [
 ]
 
 [project.scripts]
-quillan-runtime = "quillan_runtime.__main__:main"
+quillan-mvp = "quillan_mvp.__main__:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/quillan_runtime"]
+packages = ["src/quillan_mvp"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
