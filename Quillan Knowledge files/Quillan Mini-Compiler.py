@@ -13,7 +13,7 @@ import json
 import argparse
 import time
 from typing import Dict, List, Optional, Tuple
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 import pytest  # For unit tests
 from pathlib import Path
 
